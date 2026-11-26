@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10131a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icono.svg">
+<link rel="apple-touch-icon" href="/icono.svg">
+<title>Entrar — Alabanzas MMM</title>
+<link rel="stylesheet" href="/estilo.css">
+<style>
+  body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .caja { width: 100%; max-width: 380px; text-align: center; }
+  .caja img { width: 76px; height: 76px; margin-bottom: 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  p { color: var(--tenue); margin: 0 0 22px; line-height: 1.45; }
+  input { text-align: center; font-size: 20px; letter-spacing: .05em; margin-bottom: 12px; }
+  button { width: 100%; padding: 14px; font-size: 17px; }
+  #error { color: var(--peligro); min-height: 22px; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <form class="caja" id="form">
+    <img src="/icono.svg" alt="">
+    <h1>Alabanzas MMM</h1>
+    <p id="texto">Escribe la clave del grupo de alabanzas.<br>Solo tendrás que hacerlo una vez en este celular.</p>
+    <input id="clave" type="password" placeholder="Clave" autocomplete="current-password" autofocus>
+    <button class="prim" type="submit">Entrar</button>
+    <div id="error"></div>
+  </form>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.has('control')) document.getElementById('texto').innerHTML = 'Esta parte es para el <b>encargado de la pantalla</b>.<br>Escribe la clave de control.';
+document.getElementById('form').onsubmit = async e => {
+  e.preventDefault();
+  const err = document.getElementById('error'); err.textContent = '';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: document.getElementById('clave').value }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    let volver = q.get('volver') || '/';
+    if (!volver.startsWith('/') || volver.startsWith('//')) volver = '/';
+    if (volver === '/control' && j.rol !== 'control') { err.textContent = 'Esa es la clave de los hermanos. Para el control se necesita la clave de control.'; return; }
+    location.href = volver;
+  } catch (x) { err.textContent = x.message || 'No se pudo conectar'; }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pantalla LED — Alabanzas</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  body.cursor { cursor: default; }
+  .capa { position: absolute; inset: 0; }
+  .fondo { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
+  .fondo.visible { opacity: 1; }
+  .fondo video, .fondo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #oscurecer { background: rgba(0,0,0,.28); }
+  #texto {
+    position: absolute; inset: 6% 6% 12% 6%; display: flex; align-items: center; justify-content: center;
+    text-align: center; color: #fff; font-family: "Segoe UI", system-ui, Arial, sans-serif; font-weight: 700;
+    line-height: 1.22; text-shadow: 0 0 .25em rgba(0,0,0,.9), 0 .06em .12em rgba(0,0,0,.9);
+    transition: opacity .35s ease;
+  }
+  #texto.salir { opacity: 0; }
+  #texto .caja { max-width: 100%; }
+  #cantante {
+    position: absolute; left: 0; right: 0; bottom: 3.5%; text-align: center; color: #ffd36b;
+    font-family: "Segoe UI", system-ui, Arial, sans-serif; font-weight: 600; font-size: 3.2vh;
+    text-shadow: 0 0 .3em #000, 0 0 .1em #000; transition: opacity .4s;
+  }
+  #negro { background: #000; opacity: 0; transition: opacity .6s; pointer-events: none; }
+  #negro.on { opacity: 1; }
+  #pista {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.12);
+    color: #fff; font: 16px system-ui; padding: 10px 16px; border-radius: 10px; transition: opacity .6s;
+  }
+</style>
+</head>
+<body>
+  <div class="capa" id="fondos"></div>
+  <div class="capa" id="oscurecer"></div>
+  <div id="texto"><div class="caja" id="caja"></div></div>
+  <div id="cantante"></div>
+  <div class="capa" id="negro"></div>
+  <div id="pista">Haz clic o pulsa F para pantalla completa · mueve esta ventana a la pantalla LED</div>
+
+<script src="/comun.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const vistaPrevia = new URLSearchParams(location.search).has('vista');
+let canciones = [], estado = {}, fondoActual = undefined, textoActual = '';
+
+if (vistaPrevia) $('pista').remove();
+else setTimeout(() => $('pista') && ($('pista').style.opacity = 0), 6000);
+
+// pantalla completa
+function completa() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); }
+document.addEventListener('click', completa);
+document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') completa(); });
+let tCursor;
+document.addEventListener('mousemove', () => { document.body.classList.add('cursor'); clearTimeout(tCursor); tCursor = setTimeout(() => document.body.classList.remove('cursor'), 2000); });
+
+// ---------- fondo con transición suave ----------
+function ponerFondo(nombre) {
+  if (nombre === fondoActual) return;
+  fondoActual = nombre;
+  const cont = $('fondos');
+  const viejos = [...cont.children];
+  if (nombre) {
+    const capa = document.createElement('div');
+    capa.className = 'fondo';
+    const url = '/fondos/' + encodeURIComponent(nombre);
+    if (/\.(mp4|webm|mov|m4v)$/i.test(nombre)) {
+      const v = document.createElement('video');
+      Object.assign(v, { src: url, muted: true, loop: true, autoplay: true, playsInline: true });
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+      v.addEventListener('canplay', () => { v.play().catch(() => {}); capa.classList.add('visible'); }, { once: true });
+      capa.appendChild(v);
+    } else {
+      const img = new Image(); img.src = url;
+      img.onload = () => capa.classList.add('visible');
+      capa.appendChild(img);
+    }
+    cont.appendChild(capa);
+  }
+  setTimeout(() => viejos.forEach(v => { v.classList.remove('visible'); setTimeout(() => v.remove(), 1300); }), nombre ? 400 : 0);
+}
+
+// ---------- letra con tamaño automático ----------
+function ajustar() {
+  const zona = $('texto'), caja = $('caja');
+  const max = zona.clientHeight / 5.2 * (estado.tamanoLetra || 100) / 100;
+  let lo = 10, hi = Math.max(12, max);
+  caja.style.fontSize = hi + 'px';
+  if (caja.scrollHeight <= zona.clientHeight && caja.scrollWidth <= zona.clientWidth) return;
+  for (let i = 0; i < 18; i++) {
+    const m = (lo + hi) / 2;
+    caja.style.fontSize = m + 'px';
+    if (caja.scrollHeight <= zona.clientHeight && caja.scrollWidth <= zona.clientWidth) lo = m; else hi = m;
+  }
+  caja.style.fontSize = lo + 'px';
+}
+function pintar() {
+  const c = canciones.find(x => x.id === estado.cancionId);
+  const d = c ? diapositivas(c) : [];
+  const diap = d[Math.min(estado.seccion || 0, d.length - 1)];
+  const html = (!estado.ocultarTexto && diap) ? diap.texto.map(escaparHTML).join('<br>') : '';
+  const zona = $('texto');
+  if (html !== textoActual) {
+    textoActual = html;
+    zona.classList.add('salir');
+    setTimeout(() => { $('caja').innerHTML = html; ajustar(); zona.classList.remove('salir'); }, 300);
+  } else ajustar();
+  const cant = c && estado.mostrarCantante && !estado.ocultarTexto && c.cantante ? '🎤 ' + c.cantante : '';
+  $('cantante').textContent = cant;
+  $('cantante').style.opacity = cant ? 1 : 0;
+  $('negro').classList.toggle('on', !!estado.negro);
+  $('oscurecer').style.opacity = html ? 1 : 0;
+  ponerFondo(estado.fondo || null);
+}
+window.addEventListener('resize', ajustar);
+
+escucharEventos({
+  estado: e => { estado = e; pintar(); },
+  canciones: async () => { canciones = await API.canciones(); textoActual = null; pintar(); }
+});
+API.canciones().then(c => { canciones = c; textoActual = null; pintar(); });
+</script>
+</body>
+</html>

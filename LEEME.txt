@@ -1,0 +1,120 @@
+ALABANZAS MMM — versión con internet (sin Synology)
+=====================================================
+
+CÓMO FUNCIONA
+  Hermanos (desde su casa o donde sea)                PC de la iglesia
+  ┌──────────────────────────┐      ┌────────────┐      ┌──────────────────────────────┐
+  │ App en el celular        │ ───► │  Firebase  │ ───► │ Se guarda todo en la PC       │
+  │ (página de GitHub Pages) │ ◄─── │  (nube de  │ ◄─── │ Control + pantalla LED        │
+  └──────────────────────────┘      │   Google)  │      │ con video de fondo            │
+                                    └────────────┘      └──────────────────────────────┘
+- Los hermanos suben sus alabanzas desde su casa y TODOS las ven al instante.
+- Al prender la PC de la iglesia, descarga y guarda todo lo nuevo (carpeta pc/datos).
+- Si en la iglesia se cae el internet, el culto sigue igual con lo guardado en la PC.
+  Lo que se cambie sin internet se sube solo cuando vuelva la conexión.
+- Los músicos pueden seguir en vivo desde la app web lo que se proyecta, con acordes.
+- Todo es gratis (Firebase plan "Spark" gratuito + GitHub Pages).
+
+QUÉ HAY EN EL ZIP
+  pc/   → el programa para la PC de la iglesia (control, pantalla LED, fondos)
+  web/  → la app de los hermanos, para subir a GitHub Pages
+  REGLAS-FIREBASE.txt → reglas de seguridad para pegar en Firebase
+
+=====================================================================
+PARTE 1 — CREAR LA NUBE EN FIREBASE (una vez, unos 10 minutos)
+=====================================================================
+1. Entra a https://console.firebase.google.com con una cuenta Google
+   (mejor una de la iglesia) → "Crear un proyecto" → nombre: alabanzas-mmm
+   → desactiva Google Analytics → Crear.
+
+2. Menú izquierdo → Compilación (Build) → Authentication → Comenzar
+   → pestaña "Método de acceso" → "Anónimo" → Habilitar → Guardar.
+
+3. Menú izquierdo → Compilación → Firestore Database → Crear base de datos
+   → Ubicación: europe-west6 (Zúrich) → "Comenzar en modo de producción" → Crear.
+
+4. En Firestore → pestaña "Reglas" → borra todo lo que hay, pega el contenido de
+   REGLAS-FIREBASE.txt → Publicar.
+
+5. Engranaje ⚙ (arriba a la izquierda) → Configuración del proyecto → abajo "Tus apps"
+   → botón web  </>  → apodo: alabanzas → Registrar app.
+   Te muestra un bloque así:
+       const firebaseConfig = {
+         apiKey: "AIza....",
+         authDomain: "alabanzas-mmm.firebaseapp.com",
+         projectId: "alabanzas-mmm",
+         ...
+       };
+   Copia ese bloque (desde "const firebaseConfig" hasta "};") y pégalo, reemplazando
+   el que está vacío, en DOS archivos (abre cada uno con el Bloc de notas):
+       pc/config.js
+       web/config.js
+
+=====================================================================
+PARTE 2 — PUBLICAR LA APP DE LOS HERMANOS EN GITHUB PAGES
+=====================================================================
+1. Entra a github.com → "New repository" → nombre: alabanzas → Public → Create.
+2. "uploading an existing file" → arrastra TODOS los archivos de la carpeta web/
+   (no la carpeta, sus archivos) → Commit changes.
+3. Settings → Pages → Source: "Deploy from a branch" → Branch: main / (root) → Save.
+   En 1-2 minutos estará en:  https://TU-USUARIO.github.io/alabanzas/
+4. Vuelve a Firebase → Authentication → Configuración → "Dominios autorizados"
+   → Agregar dominio → TU-USUARIO.github.io
+5. Escribe esa dirección en pc/config.js, en DIRECCION_WEB.
+
+=====================================================================
+PARTE 3 — LA PC DE LA IGLESIA
+=====================================================================
+1. Instala Node.js (gratis): https://nodejs.org → botón "LTS".
+2. Copia la carpeta pc/ a la PC (por ejemplo en Documentos) y, si quieres,
+   cambia CLAVE_HERMANOS y CLAVE_CONTROL en pc/config.js.
+3. Doble clic en pc/INICIAR.bat. Se abre una ventana negra (NO la cierres) y el Control
+   (clave de control; la de ejemplo es: control).
+   Si Windows pregunta por el Firewall: "Redes privadas" → Permitir.
+4. En el Control, abajo a la derecha, aparece el ENLACE DEL GRUPO, por ejemplo:
+       https://tu-usuario.github.io/alabanzas/#mmm-k3x9...
+   Botón "Copiar enlace" → pégalo en el WhatsApp del grupo de alabanzas.
+   Cada hermano lo abre una vez y queda dentro. Ese enlace ES la llave del grupo:
+   compártelo solo con el grupo.
+   ⚠ Anota el código (también está en pc/datos/codigo-grupo.txt). Si algún día cambias
+     de PC, ponlo en CODIGO_GRUPO de config.js para seguir con las mismas alabanzas.
+
+   En el Control verás "☁ Conectada a la nube · al día HH:MM".
+   Consejo: pon INICIAR.bat en el inicio de Windows (tecla Windows + R → shell:startup
+   → copia ahí un acceso directo de INICIAR.bat) para que arranque solo al prender la PC.
+
+CADA CULTO
+1. "Abrir pantalla LED" → arrastra la ventana a la LED (Windows + P → "Extender")
+   → clic dentro para pantalla completa (o tecla F).
+2. Elige la alabanza y haz clic en la pantalla que quieres mostrar.
+   Teclas: → o Espacio = siguiente · ← = anterior · B = negro · T = ocultar letra ·
+   1-9 = ir a esa pantalla. Al terminar una alabanza pasa a la próxima del culto.
+
+LOS HERMANOS (en el celular)
+- Abren el enlace del grupo. Menú del navegador → "Agregar a pantalla de inicio".
+- "＋ Nueva alabanza": nombre, quién la canta, tono y letra con acordes.
+- "⭐ Agregar al culto" para armar la lista del culto de hoy.
+- "🎸 Músicos": acordes en vivo de lo que se proyecta, con cambio de tono.
+- Punto verde = conectado. Punto rojo = sin internet (se guarda y se sube después).
+
+CÓMO ESCRIBIR UNA ALABANZA
+  Verso 1:
+  G              D
+  Cuán grande es Él, mi Dios
+
+  Coro:
+  [G]Santo, [D]santo es el [Em]Señor
+- Una línea en blanco separa cada pantalla de la LED.
+- Acordes arriba de la letra o entre corchetes. Sirve G D Em... y Sol Re Mim...
+- Los acordes NUNCA salen en la LED, solo en la vista de músicos.
+
+FONDOS ANIMADOS
+- En el Control: "Subir video" (MP4 1920x1080 sin sonido) o copia videos a pc/fondos.
+  Los videos quedan solo en la PC (no ocupan la nube).
+- Gratis en pixabay.com o pexels.com → "worship background" / "motion background".
+
+RESPALDOS
+- pc/datos/canciones.json → todas las alabanzas
+- pc/datos/respaldos/     → una copia por día (últimos 60 días)
+- Aunque alguien borre una alabanza, en Firebase solo queda marcada, y la PC
+  guarda copias diarias: no se pierde nada.

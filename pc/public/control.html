@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control — Alabanzas MMM</title>
+<link rel="stylesheet" href="/estilo.css">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .cuerpo { flex: 1; display: grid; grid-template-columns: 300px 1fr 340px; gap: 12px; padding: 12px; min-height: 0; }
+  @media (max-width: 1100px) { .cuerpo { grid-template-columns: 1fr; } body { height: auto; } }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .col > .tarjeta { min-height: 0; display: flex; flex-direction: column; }
+  .tarjeta h3 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); display: flex; align-items: center; gap: 8px; }
+  .tarjeta h3 span { flex: 1; }
+  .scroll { overflow-y: auto; min-height: 0; flex: 1; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; }
+  .item:hover { background: var(--panel2); }
+  .item.sel { border-color: var(--acento2); background: rgba(79,182,255,.1); }
+  .item.envivo { border-color: var(--acento); }
+  .item .t { flex: 1; min-width: 0; }
+  .item .t b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+  .item .t small { color: var(--tenue); }
+  .item .mini { padding: 3px 7px; font-size: 12px; border-radius: 6px; }
+  .num { color: var(--acento); font-weight: 700; width: 18px; text-align: center; }
+  #diaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; align-content: start; }
+  .diap { background: #05070b; border: 2px solid var(--borde); border-radius: 10px; padding: 12px; cursor: pointer; min-height: 110px; text-align: center; font-size: 15px; line-height: 1.4; position: relative; }
+  .diap:hover { border-color: var(--tenue); }
+  .diap.envivo { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(242,177,52,.25); }
+  .diap .cab { display: flex; justify-content: space-between; font-size: 11px; color: var(--acento2); text-transform: uppercase; margin-bottom: 6px; }
+  .diap .tecla { color: var(--tenue); }
+  .vacio { color: var(--tenue); text-align: center; padding: 30px; }
+  #previa { position: relative; width: 100%; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #000; border: 1px solid var(--borde); }
+  #previa iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .botones button { white-space: normal; min-width: 0; padding: 9px 8px; font-size: 14px; }
+  #fondosLista { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .fnd { position: relative; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; cursor: pointer; border: 2px solid var(--borde); background: #000; }
+  .fnd.sel { border-color: var(--acento); }
+  .fnd video, .fnd img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fnd .n { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; padding: 3px 6px; background: rgba(0,0,0,.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fnd .x { position: absolute; top: 4px; right: 4px; padding: 1px 7px; font-size: 12px; background: rgba(0,0,0,.6); border-radius: 6px; display: none; }
+  .fnd:hover .x { display: block; }
+  .fnd.ninguno { display: flex; align-items: center; justify-content: center; color: var(--tenue); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tabs button { flex: 1; padding: 7px; font-size: 14px; }
+  #direcciones { font-size: 13px; line-height: 1.6; }
+  #direcciones b { color: var(--acento); font-size: 15px; user-select: all; }
+  .titEnVivo { font-size: 18px; font-weight: 700; margin: 0 0 2px; }
+  .rango { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--tenue); }
+  .rango input { flex: 1; padding: 0; }
+  kbd { background: var(--panel2); border: 1px solid var(--borde); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="barra">
+  <h1>🎛️ Control — Alabanzas MMM</h1>
+  <span class="tenue" style="font-size:13px"><kbd>→</kbd>/<kbd>Espacio</kbd> siguiente · <kbd>←</kbd> anterior · <kbd>B</kbd> negro · <kbd>T</kbd> ocultar letra · <kbd>1-9</kbd> ir a pantalla</span>
+  <button class="prim" id="abrirLED">📺 Abrir pantalla LED</button>
+  <span class="punto" id="conexion"></span>
+</header>
+
+<div class="cuerpo">
+  <!-- Columna izquierda: canciones -->
+  <div class="col">
+    <div class="tarjeta" style="flex:1">
+      <div class="tabs">
+        <button id="tabCulto" class="activo">⭐ Culto de hoy</button>
+        <button id="tabTodas">📚 Todas</button>
+      </div>
+      <input id="buscar" type="search" placeholder="Buscar…" style="margin-bottom:8px">
+      <div class="scroll" id="listaCanciones"></div>
+      <div class="fila" style="margin-top:8px">
+        <button class="chico" id="vaciarCulto">Vaciar culto</button>
+        <a href="/" target="_blank" style="text-align:right;font-size:14px">✏️ Agregar/editar alabanzas</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Columna central: diapositivas -->
+  <div class="col">
+    <div class="tarjeta" style="flex:1">
+      <h3><span id="titSel">Elige una alabanza</span>
+        <button class="chico" id="anterior">◀ Anterior</button>
+        <button class="chico prim" id="siguiente">Siguiente ▶</button>
+      </h3>
+      <div class="tenue" id="subSel" style="margin:-4px 0 10px;font-size:14px"></div>
+      <div class="scroll"><div id="diaps"></div></div>
+    </div>
+  </div>
+
+  <!-- Columna derecha: vista previa, fondos, opciones -->
+  <div class="col">
+    <div class="tarjeta">
+      <h3><span>En la pantalla LED</span></h3>
+      <div id="previa"><iframe src="/proyector?vista=1" title="Vista previa"></iframe></div>
+      <div class="titEnVivo" id="enVivo" style="margin-top:8px">—</div>
+      <div class="botones" style="margin-top:8px">
+        <button id="btnNegro">⬛ Negro (B)</button>
+        <button id="btnOcultar">🙈 Ocultar letra (T)</button>
+        <button id="btnCantante">🎤 Mostrar cantante</button>
+        <button id="btnQuitar">✖ Quitar letra</button>
+      </div>
+      <div class="rango" style="margin-top:10px">Tamaño letra <input type="range" id="tamano" min="50" max="160" step="5"> <span id="tamanoV"></span></div>
+    </div>
+    <div class="tarjeta" style="flex:1">
+      <h3><span>Fondo animado</span>
+        <button class="chico" id="btnSubir" type="button">⬆ Subir video</button>
+      </h3>
+      <input type="file" id="archivoFondo" accept="video/*,image/*" multiple class="oculto">
+      <div class="scroll"><div id="fondosLista"></div></div>
+    </div>
+    <div class="tarjeta" id="direcciones"></div>
+  </div>
+</div>
+
+<script src="/comun.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let canciones = [], estado = { listaCulto: [] }, fondos = [], pestana = 'culto', selId = null;
+
+const cambiar = c => API.cambiarEstado(c).then(e => { estado = e; pintarTodo(); }).catch(e => aviso(e.message, true));
+
+// ---------- lista de canciones ----------
+function pintarLista() {
+  const q = normalizar($('buscar').value);
+  let l = pestana === 'culto' ? estado.listaCulto.map(id => canciones.find(c => c.id === id)).filter(Boolean)
+                              : canciones.slice().sort((a, b) => a.titulo.localeCompare(b.titulo, 'es'));
+  if (q) l = l.filter(c => normalizar(c.titulo + ' ' + c.cantante + ' ' + c.letra).includes(q));
+  const cont = $('listaCanciones');
+  if (!l.length) { cont.innerHTML = `<div class="vacio">${pestana === 'culto' ? 'Agrega alabanzas desde “Todas” con el botón ＋' : 'No hay alabanzas. Los hermanos pueden agregarlas desde su celular.'}</div>`; return; }
+  cont.innerHTML = l.map((c, i) => {
+    const enCulto = estado.listaCulto.includes(c.id);
+    return `<div class="item ${c.id === selId ? 'sel' : ''} ${c.id === estado.cancionId ? 'envivo' : ''}" data-id="${c.id}">
+      ${pestana === 'culto' ? `<span class="num">${i + 1}</span>` : ''}
+      <div class="t"><b>${escaparHTML(c.titulo)}</b><small>${c.cantante ? '🎤 ' + escaparHTML(c.cantante) : ''}${c.tono ? ' · ' + escaparHTML(c.tono) : ''}</small></div>
+      ${pestana === 'culto'
+        ? `<button class="mini" data-acc="subir" title="Subir">▲</button><button class="mini" data-acc="bajar" title="Bajar">▼</button><button class="mini" data-acc="quitar" title="Quitar">✖</button>`
+        : `<button class="mini" data-acc="culto" title="${enCulto ? 'Ya está en el culto' : 'Agregar al culto'}">${enCulto ? '⭐' : '＋'}</button>`}
+    </div>`;
+  }).join('');
+}
+$('listaCanciones').onclick = e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  const id = it.dataset.id, acc = e.target.closest('button')?.dataset.acc;
+  const lista = estado.listaCulto.slice(), i = lista.indexOf(id);
+  if (acc === 'culto') { if (i < 0) lista.push(id); return cambiar({ listaCulto: lista }); }
+  if (acc === 'quitar') { lista.splice(i, 1); return cambiar({ listaCulto: lista }); }
+  if (acc === 'subir' && i > 0) { [lista[i - 1], lista[i]] = [lista[i], lista[i - 1]]; return cambiar({ listaCulto: lista }); }
+  if (acc === 'bajar' && i < lista.length - 1) { [lista[i + 1], lista[i]] = [lista[i], lista[i + 1]]; return cambiar({ listaCulto: lista }); }
+  if (acc) return;
+  selId = id; pintarTodo();
+};
+$('tabCulto').onclick = () => { pestana = 'culto'; $('tabCulto').classList.add('activo'); $('tabTodas').classList.remove('activo'); pintarLista(); };
+$('tabTodas').onclick = () => { pestana = 'todas'; $('tabTodas').classList.add('activo'); $('tabCulto').classList.remove('activo'); pintarLista(); };
+$('buscar').oninput = pintarLista;
+$('vaciarCulto').onclick = () => confirm('¿Vaciar la lista del culto de hoy? (las alabanzas no se borran)') && cambiar({ listaCulto: [] });
+
+// ---------- diapositivas ----------
+function pintarDiaps() {
+  const c = canciones.find(x => x.id === selId);
+  if (!c) { $('titSel').textContent = 'Elige una alabanza'; $('subSel').textContent = ''; $('diaps').innerHTML = '<div class="vacio">Haz clic en una alabanza de la izquierda</div>'; return; }
+  $('titSel').textContent = c.titulo;
+  $('subSel').textContent = [c.cantante && '🎤 ' + c.cantante, c.tono && 'Tono ' + c.tono, c.notas && '📝 ' + c.notas].filter(Boolean).join(' · ');
+  const d = diapositivas(c);
+  const vivo = c.id === estado.cancionId;
+  $('diaps').innerHTML = d.length ? d.map((x, i) => `
+    <div class="diap ${vivo && i === estado.seccion ? 'envivo' : ''}" data-i="${i}">
+      <div class="cab"><span>${escaparHTML(x.etiqueta || 'Pantalla ' + (i + 1))}</span><span class="tecla">${i < 9 ? i + 1 : ''}</span></div>
+      ${x.texto.map(escaparHTML).join('<br>')}
+    </div>`).join('') : '<div class="vacio">Esta alabanza no tiene letra todavía</div>';
+}
+$('diaps').onclick = e => {
+  const d = e.target.closest('.diap'); if (!d) return;
+  cambiar({ cancionId: selId, seccion: +d.dataset.i, negro: false, ocultarTexto: false });
+};
+function mover(delta) {
+  const id = estado.cancionId || selId; if (!id) return;
+  const c = canciones.find(x => x.id === id); if (!c) return;
+  const n = diapositivas(c).length;
+  if (estado.cancionId !== id) return cambiar({ cancionId: id, seccion: 0 });
+  let s = estado.seccion + delta;
+  if (s >= n) { // pasar a la siguiente alabanza del culto
+    const i = estado.listaCulto.indexOf(id);
+    const sig = estado.listaCulto[i + 1];
+    if (i >= 0 && sig) { selId = sig; return cambiar({ cancionId: sig, seccion: 0 }); }
+    s = n - 1;
+  }
+  if (s < 0) s = 0;
+  cambiar({ seccion: s });
+}
+$('siguiente').onclick = () => mover(1);
+$('anterior').onclick = () => mover(-1);
+
+// ---------- en vivo / opciones ----------
+function pintarEnVivo() {
+  const c = canciones.find(x => x.id === estado.cancionId);
+  $('enVivo').textContent = c ? `🔴 ${c.titulo} — pantalla ${estado.seccion + 1}` : 'Sin alabanza en pantalla';
+  $('btnNegro').classList.toggle('activo', !!estado.negro);
+  $('btnOcultar').classList.toggle('activo', !!estado.ocultarTexto);
+  $('btnCantante').classList.toggle('activo', !!estado.mostrarCantante);
+  $('tamano').value = estado.tamanoLetra || 100; $('tamanoV').textContent = (estado.tamanoLetra || 100) + '%';
+}
+$('btnNegro').onclick = () => cambiar({ negro: !estado.negro });
+$('btnOcultar').onclick = () => cambiar({ ocultarTexto: !estado.ocultarTexto });
+$('btnCantante').onclick = () => cambiar({ mostrarCantante: !estado.mostrarCantante });
+$('btnQuitar').onclick = () => cambiar({ cancionId: null, seccion: 0 });
+$('tamano').oninput = () => { $('tamanoV').textContent = $('tamano').value + '%'; };
+$('tamano').onchange = () => cambiar({ tamanoLetra: +$('tamano').value });
+$('abrirLED').onclick = () => window.open('/proyector', 'pantallaLED', 'width=1280,height=720');
+
+// ---------- fondos ----------
+function pintarFondos() {
+  const url = f => '/fondos/' + encodeURIComponent(f.nombre);
+  $('fondosLista').innerHTML = `<div class="fnd ninguno ${!estado.fondo ? 'sel' : ''}" data-n="">Sin fondo (negro)</div>` +
+    fondos.map(f => `<div class="fnd ${estado.fondo === f.nombre ? 'sel' : ''}" data-n="${escaparHTML(f.nombre)}">
+      ${f.tipo === 'video' ? `<video src="${url(f)}#t=1" muted preload="metadata" loop></video>` : `<img src="${url(f)}" loading="lazy">`}
+      <div class="n">${escaparHTML(f.nombre)}</div><span class="x" data-borrar="1">🗑</span></div>`).join('');
+  $('fondosLista').querySelectorAll('video').forEach(v => {
+    v.parentElement.onmouseenter = () => v.play().catch(() => {});
+    v.parentElement.onmouseleave = () => v.pause();
+  });
+}
+$('fondosLista').onclick = async e => {
+  const f = e.target.closest('.fnd'); if (!f) return;
+  if (e.target.dataset.borrar) {
+    if (!confirm('¿Borrar este fondo de la PC?')) return;
+    await API.borrar('/api/fondos/' + encodeURIComponent(f.dataset.n));
+    if (estado.fondo === f.dataset.n) cambiar({ fondo: null });
+    return;
+  }
+  cambiar({ fondo: f.dataset.n || null });
+};
+$('btnSubir').onclick = () => $('archivoFondo').click();
+$('archivoFondo').onchange = async () => {
+  for (const a of $('archivoFondo').files) {
+    aviso('Subiendo ' + a.name + '…');
+    try {
+      const r = await fetch('/api/fondos?nombre=' + encodeURIComponent(a.name), { method: 'POST', body: a });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      aviso('Fondo subido ✔');
+    } catch (e) { aviso(e.message, true); }
+  }
+  $('archivoFondo').value = '';
+};
+async function cargarFondos() { fondos = await API.fondos(); pintarFondos(); }
+
+// ---------- vista previa escalada ----------
+function escalarPrevia() { const p = $('previa'); p.querySelector('iframe').style.transform = `scale(${p.clientWidth / 1920})`; }
+new ResizeObserver(escalarPrevia).observe($('previa'));
+
+// ---------- teclado ----------
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea')) return;
+  if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); mover(1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); mover(-1); }
+  else if (e.key === 'b' || e.key === 'B' || e.key === '.') cambiar({ negro: !estado.negro });
+  else if (e.key === 't' || e.key === 'T') cambiar({ ocultarTexto: !estado.ocultarTexto });
+  else if (/^[1-9]$/.test(e.key) && selId) cambiar({ cancionId: selId, seccion: +e.key - 1, negro: false, ocultarTexto: false });
+});
+
+// ---------- direcciones para los hermanos ----------
+let info = null;
+function pintarNube(n) {
+  if (!info) return;
+  const el = $('estadoNube'); if (!el) return;
+  if (!n || !n.habilitada) { el.innerHTML = '☁️ <span class="tenue">Nube sin configurar: solo funciona en el WiFi de la iglesia.</span>'; return; }
+  const hora = n.ultimaSync ? new Date(n.ultimaSync).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) : '';
+  el.innerHTML = n.conectada
+    ? `☁️ <b style="color:var(--ok)">Conectada a la nube</b> <span class="tenue">· al día ${hora}${n.pendientes ? ' · subiendo ' + n.pendientes : ''}</span>`
+    : `☁️ <b style="color:var(--peligro)">Sin conexión con la nube</b><br><span class="tenue">${escaparHTML(n.error || '')}${n.pendientes ? ' · ' + n.pendientes + ' cambio(s) esperando para subir' : ''}</span>`;
+}
+API.get('/api/info').then(i => {
+  info = i;
+  const ips = i.ips.length ? i.ips : ['(sin red)'];
+  $('direcciones').innerHTML = `<h3 style="margin-bottom:6px"><span>Para los hermanos</span></h3>
+    <div id="estadoNube" style="margin-bottom:8px"></div>
+    ${i.enlaceGrupo ? `🌍 Desde su casa (enlace para WhatsApp):<br><b style="word-break:break-all">${escaparHTML(i.enlaceGrupo)}</b>
+      <button class="chico" id="copiarEnlace" style="margin:4px 0 8px">📋 Copiar enlace</button><br>` :
+      (i.nube && i.nube.habilitada ? `<span class="tenue">Código del grupo: <b>${escaparHTML(i.codigoGrupo)}</b> (pon DIRECCION_WEB en config.js para tener el enlace)</span><br>` : '')}
+    <span class="tenue">En la iglesia (WiFi):</span> ${ips.map(ip => `<b>http://${ip}:${i.puerto}</b>`).join(' o ')}
+    ${i.clavesPorDefecto ? '<div style="color:var(--peligro);margin-top:8px;font-size:13px">⚠ Claves de ejemplo (alabanzas / control). Cámbialas en config.js</div>' : ''}
+    <div style="margin-top:8px"><a href="/api/salir">Cerrar sesión</a></div>`;
+  pintarNube(i.nube);
+  const b = $('copiarEnlace');
+  if (b) b.onclick = () => {
+    const t = document.createElement('textarea'); t.value = i.enlaceGrupo; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); aviso('Enlace copiado ✔ Pégalo en el WhatsApp del grupo'); } catch { }
+    t.remove();
+  };
+});
+
+function marcarFondo() { $('fondosLista').querySelectorAll('.fnd').forEach(f => f.classList.toggle('sel', (f.dataset.n || null) === (estado.fondo || null))); }
+function pintarTodo() { pintarLista(); pintarDiaps(); pintarEnVivo(); marcarFondo(); }
+
+escucharEventos({
+  conexion: ok => $('conexion').classList.toggle('on', ok),
+  estado: e => { estado = e; if (!selId && e.cancionId) selId = e.cancionId; pintarTodo(); },
+  canciones: async () => { canciones = await API.canciones(); pintarTodo(); },
+  fondos: cargarFondos,
+  nube: pintarNube
+});
+Promise.all([API.canciones(), API.estado()]).then(([c, e]) => { canciones = c; estado = e; selId = e.cancionId || e.listaCulto[0] || null; pintarTodo(); });
+cargarFondos();
+</script>
+</body>
+</html>
