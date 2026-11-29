@@ -116,6 +116,9 @@ function guardarJSON(arch, datos) {
 }
 
 let canciones = leerJSON(ARCH_CANCIONES, []);
+// cultos armados en la app de los celulares (c_ culto, t_ alabanza del culto, b_ bloque), tal como vienen de la nube
+const ARCH_PROGRAMA = path.join(DATOS, 'programa.json');
+let programa = leerJSON(ARCH_PROGRAMA, {});
 let estado = Object.assign({
   cancionId: null,      // canción en pantalla
   seccion: 0,           // número de diapositiva
@@ -184,6 +187,12 @@ const nube = crearNube({
     return n;
   },
   obtenerCulto: () => estado.listaCulto.slice(),
+  aplicarPrograma(docs) {
+    for (const d of docs) programa[d.id] = d;
+    guardarJSON(ARCH_PROGRAMA, programa);
+    return docs.length;
+  },
+  revisarCulto: () => revisarCulto(),
   aplicarCulto(lista) {
     estado.listaCulto = lista.filter(existe).filter((id, i, a) => a.indexOf(id) === i);
     guardarEstado(); emitir('estado', estado);
@@ -192,6 +201,40 @@ const nube = crearNube({
   alBajar: n => console.log(`   [nube] ${n} alabanza(s) nueva(s) o cambiada(s) guardadas en la PC`),
   alCambiarEstado: e => emitir('nube', e)
 });
+
+// ---------- Culto de hoy armado en la app ----------
+// Si en la app hay un culto con fecha de hoy, sus alabanzas (en el orden de la app, con quién canta y el tono)
+// pasan solas a la lista "Culto de hoy" del Control. Se puede cambiar a mano; si en la app lo cambian, se vuelve a poner.
+function hoyLocal() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function cultoDeApp() {
+  const hoy = hoyLocal();
+  const cultos = Object.values(programa).filter(d => d.id.startsWith('c_') && !d.borrada && d.fecha === hoy)
+    .sort((a, b) => String(a.actualizada || '').localeCompare(String(b.actualizada || '')));
+  if (!cultos.length) return null;
+  const turnos = [];
+  for (const cu of cultos) {
+    const rango = cu.primero === 'coros' ? ['coros', 'adoracion', ''] : ['adoracion', 'coros', ''];
+    const r = t => { const i = rango.indexOf(t.tipo || ''); return i < 0 ? 2 : i; };
+    Object.values(programa).filter(t => t.id.startsWith('t_') && !t.borrada && t.cultoId === cu.id)
+      .sort((a, b) => r(a) - r(b) || (+a.orden || 0) - (+b.orden || 0)).forEach(t => turnos.push(t));
+  }
+  return { nombre: cultos.map(c => c.nombre || 'Culto').join(' + '), fecha: hoy, turnos };
+}
+function revisarCulto() {
+  const c = cultoDeApp();
+  const ids = c ? c.turnos.map(t => t.cancionId).filter(existe).filter((id, i, a) => a.indexOf(id) === i) : [];
+  const info = {};
+  if (c) for (const t of c.turnos) if (!info[t.cancionId]) info[t.cancionId] = { cantante: t.cantante || '', tono: t.tono || '' };
+  const firma = c ? JSON.stringify([c.nombre, c.fecha, ids, info]) : '';
+  if (firma === (estado.cultoAppFirma || '')) return;
+  estado.cultoAppFirma = firma;
+  estado.cultoApp = c ? { nombre: c.nombre, fecha: c.fecha, info } : null;
+  if (c) estado.listaCulto = ids;
+  guardarEstado(); emitir('estado', estado);
+  if (c) console.log(`   [nube] culto de hoy de la app: ${c.nombre} (${ids.length} alabanzas)`);
+}
+revisarCulto();
+setInterval(revisarCulto, 60000); // por si cambia el día con el programa abierto
 
 // Si copias videos directamente a la carpeta "fondos" (por ejemplo desde Windows a la carpeta del Synology),
 // el Control los muestra solo, sin recargar.

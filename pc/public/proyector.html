@@ -108,7 +108,8 @@ function pintar() {
     zona.classList.add('salir');
     setTimeout(() => { $('caja').innerHTML = html; ajustar(); zona.classList.remove('salir'); }, 300);
   } else ajustar();
-  const cant = c && estado.mostrarCantante && !estado.ocultarTexto && c.cantante ? '🎤 ' + c.cantante : '';
+  const quien = c && ((estado.cultoApp && estado.cultoApp.info && estado.cultoApp.info[c.id] && estado.cultoApp.info[c.id].cantante) || c.cantante);
+  const cant = c && estado.mostrarCantante && !estado.ocultarTexto && quien ? '🎤 ' + quien : '';
   $('cantante').textContent = cant;
   $('cantante').style.opacity = cant ? 1 : 0;
   $('negro').classList.toggle('on', !!estado.negro);

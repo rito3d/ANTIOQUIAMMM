@@ -160,6 +160,25 @@ function crearNube(op) {
     return cambiadas;
   }
 
+  // Cultos que se arman en la app (Cultos → culto con sus alabanzas): documentos c_ (culto), t_ (alabanza del culto), b_ (bloque)
+  async function bajarPrograma() {
+    let n = 0;
+    for (let vuelta = 0; vuelta < 20; vuelta++) {
+      const consulta = { structuredQuery: { from: [{ collectionId: 'estado' }], orderBy: [{ field: { fieldPath: 'sello' }, direction: 'ASCENDING' }], limit: 300 } };
+      if (mem.progSello) consulta.structuredQuery.where = { fieldFilter: { field: { fieldPath: 'sello' }, op: 'GREATER_THAN', value: { timestampValue: mem.progSello } } };
+      const res = await pedir(`${URL_FS}/v1/${GRUPO}:runQuery`, { method: 'POST', headers: cab(), body: JSON.stringify(consulta) });
+      const docs = (res || []).filter(x => x.document).map(x => x.document);
+      if (!docs.length) break;
+      const lista = docs.map(d => ({ ...decCampos(d.fields || {}), id: d.name.split('/').pop() }));
+      const prog = lista.filter(x => /^(c_|t_|b_)/.test(x.id));
+      if (prog.length) n += op.aplicarPrograma ? op.aplicarPrograma(prog) : 0;
+      mem.progSello = lista[lista.length - 1].sello;
+      guardarMem();
+      if (docs.length < 300) break;
+    }
+    return n;
+  }
+
   async function sincronizarCulto() {
     if (mem.cultoPendiente) {
       const lista = op.obtenerCulto();
@@ -198,6 +217,8 @@ function crearNube(op) {
       const n = await bajarCanciones();     // primero las alabanzas...
       if (n) op.alBajar && op.alBajar(n);
       await sincronizarCulto();             // ...y después la lista del culto que las usa
+      try { await bajarPrograma(); } catch (e) { console.log('   [nube] cultos de la app: ' + e.message); }
+      op.revisarCulto && op.revisarCulto();  // el culto de hoy armado en la app → lista del Control
       espera = 8000;
       avisar({ conectada: true, ultimaSync: new Date().toISOString(), error: null });
     } catch (e) {

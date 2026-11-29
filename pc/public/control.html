@@ -130,11 +130,13 @@ function pintarLista() {
   if (q) l = l.filter(c => normalizar(c.titulo + ' ' + c.cantante + ' ' + c.letra).includes(q));
   const cont = $('listaCanciones');
   if (!l.length) { cont.innerHTML = `<div class="vacio">${pestana === 'culto' ? 'Agrega alabanzas desde “Todas” con el botón ＋' : 'No hay alabanzas. Los hermanos pueden agregarlas desde su celular.'}</div>`; return; }
-  cont.innerHTML = l.map((c, i) => {
+  const app = pestana === 'culto' && estado.cultoApp;
+  cont.innerHTML = (app ? `<div class="tenue" style="font-size:13px;margin:0 2px 8px">📱 De la app: <b>${escaparHTML(estado.cultoApp.nombre)}</b></div>` : '') + l.map((c, i) => {
     const enCulto = estado.listaCulto.includes(c.id);
+    const inf = (app && estado.cultoApp.info[c.id]) || c;
     return `<div class="item ${c.id === selId ? 'sel' : ''} ${c.id === estado.cancionId ? 'envivo' : ''}" data-id="${c.id}">
       ${pestana === 'culto' ? `<span class="num">${i + 1}</span>` : ''}
-      <div class="t"><b>${escaparHTML(c.titulo)}</b><small>${c.cantante ? '🎤 ' + escaparHTML(c.cantante) : ''}${c.tono ? ' · ' + escaparHTML(c.tono) : ''}</small></div>
+      <div class="t"><b>${escaparHTML(c.titulo)}</b><small>${inf.cantante || c.cantante ? '🎤 ' + escaparHTML(inf.cantante || c.cantante) : ''}${inf.tono || c.tono ? ' · ' + escaparHTML(inf.tono || c.tono) : ''}</small></div>
       ${pestana === 'culto'
         ? `<button class="mini" data-acc="subir" title="Subir">▲</button><button class="mini" data-acc="bajar" title="Bajar">▼</button><button class="mini" data-acc="quitar" title="Quitar">✖</button>`
         : `<button class="mini" data-acc="culto" title="${enCulto ? 'Ya está en el culto' : 'Agregar al culto'}">${enCulto ? '⭐' : '＋'}</button>`}
