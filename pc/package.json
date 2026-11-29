@@ -1,0 +1,73 @@
+{
+  "name": "alabanzas-mmm",
+  "productName": "Alabanzas MMM",
+  "version": "1.0.0",
+  "description": "Alabanzas MMM - Control y pantalla LED de la iglesia",
+  "author": "Iglesia MMM Antioquía",
+  "main": "programa.js",
+  "scripts": {
+    "servidor": "node server.js",
+    "programa": "electron .",
+    "exe": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "org.mmm.alabanzas",
+    "productName": "Alabanzas MMM",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "programa.js",
+      "server.js",
+      "sync.js",
+      "config.js",
+      "icono.png",
+      "icono.ico",
+      "public/**",
+      "fondos/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "icono.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Alabanzas MMM",
+      "installerIcon": "icono.ico",
+      "uninstallerIcon": "icono.ico",
+      "artifactName": "Instalar-Alabanzas-MMM.exe",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "Alabanzas-MMM-portable.exe"
+    },
+    "afterPack": "./poner-icono.js"
+  }
+}

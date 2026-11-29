@@ -1,0 +1,38 @@
+# Crea el programa de Windows (Instalar-Alabanzas-MMM.exe) en una PC con Windows de GitHub
+# cada vez que cambia algo en la carpeta pc/, y lo deja para descargar en "Releases".
+name: Programa de Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['pc/**', '.github/workflows/programa-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --no-audit --no-fund
+      - run: npx electron-builder --win --x64 --publish never
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: programa-v${{ github.run_number }}
+          name: Alabanzas MMM para Windows (versión ${{ github.run_number }})
+          make_latest: true
+          body: |
+            **Para instalar en la PC de la iglesia:** descarga `Instalar-Alabanzas-MMM.exe` y ábrelo.
+            Si Windows dice "Windows protegió tu PC": toca **Más información → Ejecutar de todas formas**.
+            `Alabanzas-MMM-portable.exe` funciona sin instalar (por ejemplo desde un USB).
+          files: |
+            pc/dist/Instalar-Alabanzas-MMM.exe
+            pc/dist/Alabanzas-MMM-portable.exe

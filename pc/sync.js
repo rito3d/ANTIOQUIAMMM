@@ -101,8 +101,10 @@ function crearNube(op) {
     if (!writes.length) return null;
     return pedir(`${URL_FS}/v1/${RAIZ_DOCS}:commit`, { method: 'POST', headers: cab(), body: JSON.stringify({ writes }) });
   }
-  const escrituraCon = (nombre, datos) => ({
+  // mascara: solo se cambian esos campos (lo demás que haya en la nube se conserva)
+  const escrituraCon = (nombre, datos, mascara) => ({
     update: { name: nombre, fields: encCampos(datos) },
+    ...(mascara ? { updateMask: { fieldPaths: Object.keys(datos) } } : {}),
     updateTransforms: [{ fieldPath: 'sello', setToServerValue: 'REQUEST_TIME' }]
   });
   async function leerDoc(rel) {
@@ -128,7 +130,7 @@ function crearNube(op) {
     const version = new Map(pend.map(c => [c.id, c.actualizada]));
     await commit(pend.map(c => {
       const d = {}; for (const k of CAMPOS) d[k] = c[k] ?? (k === 'borrada' ? false : '');
-      return escrituraCon(`${GRUPO}/canciones/${c.id}`, d);
+      return escrituraCon(`${GRUPO}/canciones/${c.id}`, d, true);
     }));
     // solo se marca como subida si no la volvieron a editar mientras se subía
     for (const c of op.obtenerCanciones()) if (version.has(c.id) && version.get(c.id) === c.actualizada) delete c._pendiente;

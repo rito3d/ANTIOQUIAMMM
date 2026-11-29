@@ -1,0 +1,36 @@
+ALABANZAS MMM — PROGRAMA DE WINDOWS (.exe)
+==========================================
+
+Ya no hace falta instalar Node.js ni abrir INICIAR.bat (ni la ventana negra).
+
+DESCARGAR
+  https://github.com/rito3d/ANTIOQUIAMMM/releases/latest
+  → Instalar-Alabanzas-MMM.exe   (se instala, crea el icono en el Escritorio)
+  → Alabanzas-MMM-portable.exe   (funciona sin instalar, por ejemplo desde un USB)
+  Si Windows dice "Windows protegió tu PC": Más información → Ejecutar de todas formas.
+  Si pregunta por el Firewall: "Redes privadas" → Permitir (para que los celulares
+  de la iglesia se conecten por WiFi).
+
+LA PRIMERA VEZ
+  - Si ya usabas el programa con INICIAR.bat, ciérralo antes (la ventana negra).
+  - El programa busca la carpeta "pc" anterior y pregunta si trae los datos:
+    alabanzas, videos de fondo, config.js y el CÓDIGO DEL GRUPO (así los celulares
+    siguen conectados igual). Di que sí.
+
+CÓMO SE USA
+  - Al abrir, entra solo al Control (no pide la clave en esta PC).
+  - La pantalla LED se abre sola en el segundo monitor (la LED), en pantalla completa.
+    También: menú "Pantalla LED" → Abrir (F5) / Cerrar (Shift+F5).
+  - Menú "Carpetas": videos de fondo, datos y respaldos, configuración (config.js).
+  - Menú "Ayuda" → direcciones para los celulares en el WiFi de la iglesia.
+
+DÓNDE QUEDAN LOS DATOS
+  Documentos\Alabanzas MMM
+     datos\     alabanzas, código del grupo, respaldos
+     fondos\    videos de fondo
+     config.js  claves y dirección de la app (se abre con el Bloc de notas)
+
+PARA CAMBIAR EL PROGRAMA
+  Al subir cambios de la carpeta pc/ a GitHub, GitHub crea solo un .exe nuevo
+  (pestaña Actions → "Programa de Windows") y lo publica en Releases.
+  INICIAR.bat sigue funcionando como antes, para quien prefiera usarlo.

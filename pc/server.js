@@ -14,8 +14,10 @@ const os = require('os');
 const crypto = require('crypto');
 
 const PUERTO = process.env.PUERTO || 3000;
-const RAIZ = __dirname;
-const PUBLICO = path.join(RAIZ, 'public');
+// Programa (.exe): los datos, los fondos y config.js viven en Documentos\Alabanzas MMM
+// (ALABANZAS_CARPETA). Con INICIAR.bat siguen en esta misma carpeta, como siempre.
+const RAIZ = process.env.ALABANZAS_CARPETA || __dirname;
+const PUBLICO = path.join(__dirname, 'public');
 const FONDOS = path.join(RAIZ, 'fondos');
 const DATOS = path.join(RAIZ, 'datos');
 const ARCH_CANCIONES = path.join(DATOS, 'canciones.json');
@@ -415,7 +417,15 @@ const servidor = http.createServer(async (req, res) => {
   }
 });
 
+servidor.on('error', e => {
+  if (e.code === 'EADDRINUSE') console.log(`\n   ⚠ El puerto ${PUERTO} ya está en uso: el programa ya está abierto (¿quedó abierta la ventana negra de INICIAR.bat?).\n`);
+  else console.error(e);
+  if (process.send) process.send({ tipo: 'error', codigo: e.code });
+  module.exports.alError && module.exports.alError(e);
+});
+module.exports = { PUERTO, CARPETA: RAIZ, servidor, nube, crearSesion, DURACION_SESION };
 servidor.listen(PUERTO, '0.0.0.0', () => {
+  module.exports.alListo && module.exports.alListo();
   const ips = ipsLocales();
   console.log('\n  ==============================================');
   console.log('   ALABANZAS MMM  —  servidor encendido');
