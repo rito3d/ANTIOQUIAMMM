@@ -80,7 +80,11 @@ function ponerFondo(nombre) {
     }
     cont.appendChild(capa);
   }
-  setTimeout(() => viejos.forEach(v => { v.classList.remove('visible'); setTimeout(() => v.remove(), 1300); }), nombre ? 400 : 0);
+  setTimeout(() => viejos.forEach(v => { v.classList.remove('visible'); setTimeout(() => {
+    // liberar el video de la memoria (si no, en cultos largos se acumulan)
+    v.querySelectorAll('video').forEach(x => { x.pause(); x.removeAttribute('src'); x.load(); });
+    v.remove();
+  }, 1300); }), nombre ? 400 : 0);
 }
 
 // ---------- letra con tamaño automático ----------
@@ -117,6 +121,14 @@ function pintar() {
   ponerFondo(estado.fondo || null);
 }
 window.addEventListener('resize', ajustar);
+// vigilante: si el video de fondo se queda trabado, se vuelve a reproducir
+let ultimoTiempo = -1;
+setInterval(() => {
+  const v = document.querySelector('#fondos .fondo:last-child video'); if (!v) return;
+  if (!v.paused && v.currentTime === ultimoTiempo) { v.currentTime = 0; v.play().catch(() => {}); }
+  if (v.paused) v.play().catch(() => {});
+  ultimoTiempo = v.currentTime;
+}, 5000);
 
 escucharEventos({
   estado: e => { estado = e; pintar(); },

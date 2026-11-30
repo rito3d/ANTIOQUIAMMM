@@ -6,7 +6,7 @@
 //  Los datos, los videos de fondo y config.js quedan en:
 //      Documentos\Alabanzas MMM
 // =============================================================
-const { app, BrowserWindow, Menu, shell, screen, dialog, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, screen, dialog, session, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -104,26 +104,73 @@ function encenderServidor() {
 }
 
 // ---------- ventanas ----------
+// Pantalla elegida para la LED (se guarda para la próxima vez)
+const ARCH_PANTALLA = () => path.join(CARPETA, 'pantalla-led.json');
+function leerEleccion() { try { return JSON.parse(fs.readFileSync(ARCH_PANTALLA(), 'utf8')).id; } catch { return null; } }
+function guardarEleccion(id) { try { fs.writeFileSync(ARCH_PANTALLA(), JSON.stringify({ id })); } catch {} }
+
 function pantallaLED() {
-  const prin = screen.getPrimaryDisplay();
-  return screen.getAllDisplays().find(d => d.id !== prin.id) || null;
+  const todas = screen.getAllDisplays();
+  if (todas.length < 2) return null;                     // solo una pantalla (o Windows está en "Duplicar")
+  const elegida = todas.find(d => d.id === leerEleccion());
+  if (elegida) return elegida;
+  // la que NO tiene la ventana del Control; si no, la que no es la principal
+  const delControl = ventana && !ventana.isDestroyed() ? screen.getDisplayMatching(ventana.getBounds()) : screen.getPrimaryDisplay();
+  return todas.find(d => d.id !== delControl.id) || null;
 }
-function abrirLED() {
-  if (led && !led.isDestroyed()) { led.show(); led.focus(); return; }
+// Pone la ventana LED exactamente sobre su pantalla, sin bordes y en pantalla completa
+function encajarLED() {
+  if (!led || led.isDestroyed()) return;
+  const d = pantallaLED(); if (!d) return;
+  led.setFullScreen(false);
+  led.setBounds(d.bounds);
+  led.setFullScreen(true);
+}
+function abrirLED(prueba) {
+  if (led && !led.isDestroyed()) { encajarLED(); led.showInactive(); return; }
   const d = pantallaLED();
+  if (!d && prueba !== true) {
+    const r = dialog.showMessageBoxSync(ventana, {
+      type: 'warning', title: NOMBRE, buttons: ['Entendido', 'Abrir ventana de prueba'], defaultId: 0, cancelId: 0,
+      message: 'No encuentro la pantalla LED',
+      detail: 'Windows ve una sola pantalla. Revisa que el cable HDMI y el convertidor estén encendidos, presiona las teclas Windows + P y elige «Extender». La pantalla LED se abrirá sola cuando Windows la detecte.'
+    });
+    if (r === 1) abrirLED(true);
+    return;
+  }
   const b = d ? d.bounds : { x: 80, y: 80, width: 960, height: 540 };
   led = new BrowserWindow({
-    x: b.x, y: b.y, width: b.width, height: b.height, title: NOMBRE + ' — Pantalla LED',
-    backgroundColor: '#000000', autoHideMenuBar: true, fullscreen: !!d, frame: !d,
+    x: b.x, y: b.y, width: b.width, height: b.height, title: NOMBRE + ' — Pantalla LED', show: false,
+    backgroundColor: '#000000', autoHideMenuBar: true, frame: !d, skipTaskbar: !!d,
     icon: path.join(ORIGEN, 'icono.png'), webPreferences: { backgroundThrottling: false }
   });
   led.setMenu(null);
   led.loadURL(`http://localhost:${puerto}/proyector`);
+  led.once('ready-to-show', () => { if (d) encajarLED(); led.showInactive(); });
   led.on('closed', () => { led = null; });
-  // Esc = salir de pantalla completa / cerrar
-  led.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape' && !d) led.close(); });
+  if (!d) led.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape') led.close(); });
+  // Si la página de la LED se cuelga o se cierra sola, se recarga sola
+  led.webContents.on('render-process-gone', () => reabrirLED('La pantalla LED se cerró sola'));
+  led.on('unresponsive', () => setTimeout(() => { if (led && !led.isDestroyed()) reabrirLED('La pantalla LED no respondía'); }, 4000));
+}
+let reabriendo = false;
+function reabrirLED(motivo) {
+  if (reabriendo || saliendo) return; reabriendo = true;
+  console.log('⚠ ' + motivo + ' — se vuelve a abrir');
+  try { if (led && !led.isDestroyed()) led.destroy(); } catch {}
+  led = null;
+  setTimeout(() => { reabriendo = false; if (pantallaLED()) abrirLED(); }, 1500);
 }
 function cerrarLED() { if (led && !led.isDestroyed()) led.close(); }
+function menuPantallas() {
+  const todas = screen.getAllDisplays(), actual = pantallaLED();
+  if (todas.length < 2) return [{ label: 'Solo hay una pantalla (Windows + P → Extender)', enabled: false }];
+  return todas.map((d, i) => ({
+    label: `Pantalla ${i + 1}: ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (principal)' : ''}`,
+    type: 'radio', checked: !!actual && actual.id === d.id,
+    click: () => { guardarEleccion(d.id); if (led) encajarLED(); else abrirLED(); menu(); }
+  }));
+}
 
 function menu() {
   const abrir = p => () => shell.openPath(p);
@@ -131,6 +178,9 @@ function menu() {
     { label: 'Pantalla LED', submenu: [
       { label: 'Abrir pantalla LED', accelerator: 'F5', click: abrirLED },
       { label: 'Cerrar pantalla LED', accelerator: 'Shift+F5', click: cerrarLED },
+      { label: 'Recargar pantalla LED (si se congela)', accelerator: 'F6', click: () => led ? reabrirLED('Recarga pedida') : abrirLED() },
+      { type: 'separator' },
+      { label: 'Mostrar la LED en…', submenu: menuPantallas() },
       { type: 'separator' },
       { label: 'Abrir el Control en el navegador', click: () => shell.openExternal(`http://localhost:${puerto}/control`) }
     ] },
@@ -203,5 +253,12 @@ app.whenReady().then(async () => {
   abrirControl();
   // si hay una segunda pantalla (la LED), la pantalla se abre sola en ella
   if (pantallaLED()) setTimeout(abrirLED, 1500);
-  screen.on('display-added', () => setTimeout(() => { if (!led) abrirLED(); }, 1500));
+  // que Windows no apague ni suspenda la pantalla durante el culto
+  powerSaveBlocker.start('prevent-display-sleep');
+  // si se desconecta o se reconecta el convertidor HDMI, la LED se acomoda sola
+  screen.on('display-added', () => { menu(); setTimeout(() => { if (!led) abrirLED(); else encajarLED(); }, 2000); });
+  screen.on('display-removed', () => { menu(); if (led && !pantallaLED()) cerrarLED(); else setTimeout(encajarLED, 1000); });
+  screen.on('display-metrics-changed', () => setTimeout(encajarLED, 800));
+  // si se cae la parte gráfica (GPU) del programa, se vuelve a abrir la LED
+  app.on('child-process-gone', (e, d) => { if (d.type === 'GPU' && d.reason !== 'clean-exit') reabrirLED('Falló la parte gráfica'); });
 });
