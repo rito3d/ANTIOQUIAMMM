@@ -1,7 +1,7 @@
 {
   "name": "alabanzas-mmm",
   "productName": "Alabanzas MMM",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Alabanzas MMM - Control y pantalla LED de la iglesia",
   "author": "Iglesia MMM Antioquía",
   "main": "programa.js",
@@ -28,6 +28,9 @@
       "server.js",
       "sync.js",
       "config.js",
+      "biblias/**",
+      "biblias.js",
+      "recursos.js",
       "icono.png",
       "icono.ico",
       "public/**",

@@ -12,6 +12,8 @@ const fs = require('fs');
 const os = require('os');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+// videos y audios del culto suenan en la pantalla LED sin tener que hacer clic antes
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const NOMBRE = 'Alabanzas MMM';
 const CARPETA = path.join(app.getPath('documents'), NOMBRE);
@@ -186,6 +188,7 @@ function menu() {
     ] },
     { label: 'Carpetas', submenu: [
       { label: 'Videos de fondo', click: abrir(path.join(CARPETA, 'fondos')) },
+      { label: 'Recursos del culto (fotos, videos, presentaciones, audios)', click: abrir(path.join(CARPETA, 'recursos')) },
       { label: 'Datos y respaldos', click: abrir(path.join(CARPETA, 'datos')) },
       { label: 'Configuración (config.js)', click: () => shell.openPath(path.join(CARPETA, 'config.js')) },
       { label: 'Carpeta de Alabanzas MMM', click: abrir(CARPETA) }

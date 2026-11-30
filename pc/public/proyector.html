@@ -11,7 +11,7 @@
   .fondo { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
   .fondo.visible { opacity: 1; }
   .fondo video, .fondo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  #oscurecer { background: rgba(0,0,0,.28); }
+  #oscurecer { background: rgba(0,0,0,.28); transition: opacity .4s; }
   #texto {
     position: absolute; inset: 6% 6% 12% 6%; display: flex; align-items: center; justify-content: center;
     text-align: center; color: #fff; font-family: "Segoe UI", system-ui, Arial, sans-serif; font-weight: 700;
@@ -20,11 +20,23 @@
   }
   #texto.salir { opacity: 0; }
   #texto .caja { max-width: 100%; }
+  /* Biblia */
+  .vers { font-weight: 600; }
+  .vers + .vers { margin-top: .5em; padding-top: .5em; border-top: 2px solid rgba(255,255,255,.25); }
+  .vers .num { color: #ffd36b; font-size: .6em; vertical-align: super; margin-right: .15em; }
+  .vers .ref { display: block; font-size: .5em; font-weight: 600; color: #ffd36b; margin-top: .35em; letter-spacing: .02em; }
   #cantante {
     position: absolute; left: 0; right: 0; bottom: 3.5%; text-align: center; color: #ffd36b;
     font-family: "Segoe UI", system-ui, Arial, sans-serif; font-weight: 600; font-size: 3.2vh;
     text-shadow: 0 0 .3em #000, 0 0 .1em #000; transition: opacity .4s;
   }
+  /* Recursos: fotos, videos, presentaciones */
+  #recurso { background: #000; opacity: 0; transition: opacity .5s; pointer-events: none; }
+  #recurso.on { opacity: 1; }
+  #recurso img, #recurso video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  #recurso.llenar img, #recurso.llenar video { object-fit: cover; }
+  #recOscuro { background: #000; opacity: 0; transition: opacity .3s; }
+  #brillo { background: #000; opacity: 0; transition: opacity .4s; pointer-events: none; }
   #negro { background: #000; opacity: 0; transition: opacity .6s; pointer-events: none; }
   #negro.on { opacity: 1; }
   #pista {
@@ -38,6 +50,8 @@
   <div class="capa" id="oscurecer"></div>
   <div id="texto"><div class="caja" id="caja"></div></div>
   <div id="cantante"></div>
+  <div class="capa" id="recurso"><div id="recMedio"></div><div class="capa" id="recOscuro"></div></div>
+  <div class="capa" id="brillo"></div>
   <div class="capa" id="negro"></div>
   <div id="pista">Haz clic o pulsa F para pantalla completa · mueve esta ventana a la pantalla LED</div>
 
@@ -45,14 +59,14 @@
 <script>
 const $ = id => document.getElementById(id);
 const vistaPrevia = new URLSearchParams(location.search).has('vista');
-let canciones = [], estado = {}, fondoActual = undefined, textoActual = '';
+let canciones = [], recursos = [], estado = {}, fondoActual = undefined, textoActual = '';
 
 if (vistaPrevia) $('pista').remove();
 else setTimeout(() => $('pista') && ($('pista').style.opacity = 0), 6000);
 
 // pantalla completa
 function completa() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); }
-document.addEventListener('click', completa);
+document.addEventListener('click', () => { completa(); desbloquearAudio(); });
 document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') completa(); });
 let tCursor;
 document.addEventListener('mousemove', () => { document.body.classList.add('cursor'); clearTimeout(tCursor); tCursor = setTimeout(() => document.body.classList.remove('cursor'), 2000); });
@@ -101,24 +115,116 @@ function ajustar() {
   }
   caja.style.fontSize = lo + 'px';
 }
-function pintar() {
-  const c = canciones.find(x => x.id === estado.cancionId);
-  const d = c ? diapositivas(c) : [];
-  const diap = d[Math.min(estado.seccion || 0, d.length - 1)];
-  const html = (!estado.ocultarTexto && diap) ? diap.texto.map(escaparHTML).join('<br>') : '';
+function ponerTexto(html) {
   const zona = $('texto');
   if (html !== textoActual) {
     textoActual = html;
     zona.classList.add('salir');
-    setTimeout(() => { $('caja').innerHTML = html; ajustar(); zona.classList.remove('salir'); }, 300);
+    setTimeout(() => { $('caja').innerHTML = textoActual; ajustar(); zona.classList.remove('salir'); }, 300);
   } else ajustar();
-  const quien = c && ((estado.cultoApp && estado.cultoApp.info && estado.cultoApp.info[c.id] && estado.cultoApp.info[c.id].cantante) || c.cantante);
-  const cant = c && estado.mostrarCantante && !estado.ocultarTexto && quien ? '🎤 ' + quien : '';
+}
+
+// ---------- Biblia ----------
+const capitulos = new Map();
+function capitulo(ver, l, c) {
+  const k = `${ver}/${l}/${c}`;
+  if (!capitulos.has(k)) capitulos.set(k, API.get(`/api/biblias/${ver}/${l}/${c}`).catch(() => { capitulos.delete(k); return null; }));
+  return capitulos.get(k);
+}
+let pedidoBiblia = 0;
+async function htmlBiblia(b) {
+  const n = ++pedidoBiblia;
+  const vers = [b.ver, b.ver2].filter(Boolean);
+  const caps = await Promise.all(vers.map(v => capitulo(v, b.l, b.c)));
+  if (n !== pedidoBiblia) return null; // ya se pidió otro versículo
+  return caps.filter(Boolean).map(cap => {
+    const t = cap.versiculos[b.v]; if (t == null) return '';
+    return `<div class="vers"><span class="num">${b.v + 1}</span>${escaparHTML(t)}<span class="ref">${escaparHTML(cap.libro)} ${cap.capitulo}:${b.v + 1} · ${escaparHTML(cap.abrev)}</span></div>`;
+  }).join('');
+}
+
+// ---------- recursos (foto / video / presentación) ----------
+let recursoActual = '', reinicioActual = -1;
+function ponerRecurso() {
+  const capa = $('recurso'), cont = $('recMedio');
+  const er = estado.modo === 'recurso' && estado.recurso;
+  const r = er && recursos.find(x => x.id === er.id);
+  capa.classList.toggle('on', !!r);
+  if (!r) {
+    if (recursoActual) { recursoActual = ''; setTimeout(() => { if (!recursoActual) vaciar(cont); }, 600); }
+    return;
+  }
+  capa.classList.toggle('llenar', r.ajuste === 'llenar');
+  $('recOscuro').style.opacity = (r.oscuro || 0) / 100;
+  const url = r.tipo === 'presentacion'
+    ? `/recursos/${r.archivo}/${String((er.p || 0) + 1).padStart(3, '0')}.png`
+    : '/recursos/' + encodeURIComponent(r.archivo);
+  if (url !== recursoActual) {
+    recursoActual = url; reinicioActual = (estado.medio && estado.medio.n) || 0;
+    let el;
+    if (r.tipo === 'video') {
+      el = document.createElement('video');
+      Object.assign(el, { src: url, playsInline: true, muted: vistaPrevia, preload: 'auto' });
+      if (vistaPrevia) el.setAttribute('muted', '');
+      el.addEventListener('loadeddata', () => medio(), { once: true });
+    } else { el = new Image(); el.src = url; el.decoding = 'async'; }
+    el.style.opacity = 0; el.style.transition = 'opacity .35s';
+    const mostrar = () => { el.style.opacity = 1; [...cont.children].forEach(x => x !== el && setTimeout(() => quitar(x), 400)); };
+    if (r.tipo === 'video') el.addEventListener('loadeddata', mostrar, { once: true }); else el.onload = mostrar;
+    cont.appendChild(el);
+  }
+  medio();
+}
+function medio() {
+  const v = $('recMedio').querySelector('video:last-child'); if (!v) return;
+  const m = estado.medio || {};
+  if ((m.n || 0) !== reinicioActual) { reinicioActual = m.n || 0; v.currentTime = 0; }
+  if (m.play === false) v.pause(); else v.play().catch(() => {});
+}
+function quitar(x) { if (x.tagName === 'VIDEO') { x.pause(); x.removeAttribute('src'); x.load(); } x.remove(); }
+function vaciar(cont) { [...cont.children].forEach(quitar); }
+
+// ---------- audio (suena en la PC; la vista previa del Control no suena) ----------
+let audio = null, audioActual = '', audioReinicio = -1;
+function desbloquearAudio() { if (audio && estado.audio && estado.audio.play) audio.play().catch(() => {}); }
+function ponerAudio() {
+  if (vistaPrevia) return;
+  const a = estado.audio, r = a && recursos.find(x => x.id === a.id);
+  if (!r) { if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); audio = null; } audioActual = ''; return; }
+  const url = '/recursos/' + encodeURIComponent(r.archivo);
+  if (url !== audioActual) {
+    if (audio) { audio.pause(); audio.removeAttribute('src'); }
+    audio = new Audio(url); audioActual = url; audioReinicio = a.n || 0;
+  }
+  if ((a.n || 0) !== audioReinicio) { audioReinicio = a.n || 0; audio.currentTime = 0; }
+  if (a.play) audio.play().catch(() => {}); else audio.pause();
+}
+
+// ---------- pintar todo ----------
+async function pintar() {
+  const modo = estado.modo || 'cancion';
+  let html = '', cant = '';
+  if (modo === 'biblia' && estado.biblia && !estado.ocultarTexto) {
+    const h = await htmlBiblia(estado.biblia);
+    if (h === null) return;
+    html = h;
+  } else if (modo === 'cancion') {
+    const c = canciones.find(x => x.id === estado.cancionId);
+    const d = c ? diapositivas(c) : [];
+    const diap = d[Math.min(estado.seccion || 0, d.length - 1)];
+    html = (!estado.ocultarTexto && diap) ? diap.texto.map(escaparHTML).join('<br>') : '';
+    const quien = c && ((estado.cultoApp && estado.cultoApp.info && estado.cultoApp.info[c.id] && estado.cultoApp.info[c.id].cantante) || c.cantante);
+    cant = c && estado.mostrarCantante && !estado.ocultarTexto && quien ? '🎤 ' + quien : '';
+  }
+  ponerTexto(html);
   $('cantante').textContent = cant;
   $('cantante').style.opacity = cant ? 1 : 0;
   $('negro').classList.toggle('on', !!estado.negro);
   $('oscurecer').style.opacity = html ? 1 : 0;
+  $('brillo').style.opacity = (100 - (estado.brillo || 100)) / 100;
   ponerFondo(estado.fondo || null);
+  ponerRecurso();
+  ponerAudio();
 }
 window.addEventListener('resize', ajustar);
 // vigilante: si el video de fondo se queda trabado, se vuelve a reproducir
@@ -132,9 +238,10 @@ setInterval(() => {
 
 escucharEventos({
   estado: e => { estado = e; pintar(); },
-  canciones: async () => { canciones = await API.canciones(); textoActual = null; pintar(); }
+  canciones: async () => { canciones = await API.canciones(); textoActual = null; pintar(); },
+  recursos: async () => { recursos = await API.get('/api/recursos'); pintar(); }
 });
-API.canciones().then(c => { canciones = c; textoActual = null; pintar(); });
+Promise.all([API.canciones(), API.get('/api/recursos')]).then(([c, r]) => { canciones = c; recursos = r; textoActual = null; pintar(); });
 </script>
 </body>
 </html>

@@ -24,10 +24,27 @@ CÓMO SE USA
   - Menú "Carpetas": videos de fondo, datos y respaldos, configuración (config.js).
   - Menú "Ayuda" → direcciones para los celulares en el WiFi de la iglesia.
 
+NOVEDADES DE LA VERSIÓN 1.1 (instalador v4)
+  - Menú de la izquierda: Hoy, Alabanzas, Biblia, Fotos, Videos, Presentaciones,
+    Audios y Fondos para la letra.
+  - Biblia: Reina-Valera 1909 y Louis Segond 1910 (francés). Se pueden mostrar
+    las dos a la vez. Escribe la cita (Juan 3:16) y Enter. Botón ＋ para agregar
+    otra Biblia desde un archivo.
+  - Recursos: fotos, videos (con sonido), PowerPoint/PDF y audios.
+    "Solo hoy" = se borran solos a las 12 horas. "Siempre" = se quedan
+    (el lema, las ofrendas…).
+  - Cultos: Dominical, Enseñanza y los que agregues (＋ Agregar).
+  - ⭐ Hoy: alabanzas, recursos y versículos del culto de hoy, en orden.
+  - Oscurecer: cada foto/video tiene "Oscurecer" (fotos muy blancas) y la
+    pantalla entera tiene "Brillo LED".
+  - PowerPoint necesita PowerPoint o WPS instalado en la PC. Si no, guárdalo
+    como PDF y sube el PDF.
+
 DÓNDE QUEDAN LOS DATOS
   Documentos\Alabanzas MMM
      datos\     alabanzas, código del grupo, respaldos
      fondos\    videos de fondo
+     recursos\  fotos, videos, presentaciones y audios del culto
      config.js  claves y dirección de la app (se abre con el Bloc de notas)
 
 PARA CAMBIAR EL PROGRAMA

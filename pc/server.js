@@ -8,6 +8,8 @@
 const http = require('http');
 const vm = require('vm');
 const { crearNube, masNuevo } = require('./sync');
+const { crearRecursos } = require('./recursos');
+const { crearBiblias } = require('./biblias');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -23,8 +25,9 @@ const DATOS = path.join(RAIZ, 'datos');
 const ARCH_CANCIONES = path.join(DATOS, 'canciones.json');
 const ARCH_ESTADO = path.join(DATOS, 'estado.json');
 const RESPALDOS = path.join(DATOS, 'respaldos');
+const RECURSOS = path.join(RAIZ, 'recursos');   // fotos, videos, presentaciones y audios del culto
 
-for (const d of [FONDOS, DATOS, RESPALDOS]) fs.mkdirSync(d, { recursive: true });
+for (const d of [FONDOS, DATOS, RESPALDOS, RECURSOS]) fs.mkdirSync(d, { recursive: true });
 
 // ---------- Configuración (config.js) ----------
 function leerConfig() {
@@ -127,8 +130,37 @@ let estado = Object.assign({
   ocultarTexto: false,  // solo fondo, sin letra
   mostrarCantante: true,
   tamanoLetra: 100,     // % del tamaño automático
-  listaCulto: []        // ids de canciones del culto de hoy
+  listaCulto: [],       // ids de canciones del culto de hoy
+  modo: 'cancion',      // qué se ve: 'cancion' | 'recurso' | 'biblia'
+  recurso: null,        // { id, p }  foto / video / página de presentación en pantalla
+  medio: { play: true, n: 0 },          // video en pantalla: reproduciendo y n.º de reinicios
+  audio: null,          // { id, play, n }  audio sonando en la PC
+  biblia: null,         // { ver, ver2, l, c, v }  versículo en pantalla (libro, capítulo, versículo desde 0)
+  brillo: 100,          // brillo de toda la pantalla LED (para que no encandile)
+  recursosHoy: []       // recursos y pasajes del culto de hoy: [{ t:'r', id } | { t:'b', ver, l, c, v }]
 }, leerJSON(ARCH_ESTADO, {}));
+if (!Array.isArray(estado.recursosHoy)) estado.recursosHoy = [];
+
+// ---------- Cultos (Dominical, Enseñanza…) para ordenar los recursos ----------
+const ARCH_CULTOS = path.join(DATOS, 'cultos.json');
+let cultos = leerJSON(ARCH_CULTOS, null) || [{ id: 'dominical', nombre: 'Dominical' }, { id: 'ensenanza', nombre: 'Enseñanza' }];
+
+// ---------- Recursos y Biblias ----------
+const recursos = crearRecursos({
+  carpeta: RECURSOS, archivoDatos: path.join(DATOS, 'recursos.json'),
+  alCambiar: () => emitir('recursos', {}),
+  // si se borra un recurso, sale de la pantalla y de la lista de hoy
+  alBorrar: ids => {
+    let c = false;
+    const antes = estado.recursosHoy.length;
+    estado.recursosHoy = estado.recursosHoy.filter(x => !(x.t === 'r' && ids.includes(x.id)));
+    if (antes !== estado.recursosHoy.length) c = true;
+    if (estado.recurso && ids.includes(estado.recurso.id)) { estado.recurso = null; if (estado.modo === 'recurso') estado.modo = 'cancion'; c = true; }
+    if (estado.audio && ids.includes(estado.audio.id)) { estado.audio = null; c = true; }
+    if (c) { guardarEstado(); emitir('estado', estado); }
+  }
+});
+const biblias = crearBiblias({ incluidas: path.join(__dirname, 'biblias'), propias: path.join(DATOS, 'biblias') });
 
 function guardarCanciones() {
   guardarJSON(ARCH_CANCIONES, canciones);
@@ -247,7 +279,9 @@ const TIPOS = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4'
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska',
+  '.bmp': 'image/bmp', '.pdf': 'application/pdf',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg'
 };
 const EXT_FONDO = ['.mp4', '.webm', '.mov', '.m4v', '.jpg', '.jpeg', '.png', '.gif', '.webp'];
 
@@ -285,6 +319,15 @@ function servirArchivo(req, res, arch) {
 function dentroDe(base, rel) {
   const p = path.normalize(path.join(base, rel));
   return p.startsWith(base + path.sep) || p === base ? p : null;
+}
+function normalizarId(n) { return String(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'culto'; }
+function leerTexto(req, limite) {
+  return new Promise((ok, mal) => {
+    const partes = []; let tam = 0;
+    req.on('data', c => { tam += c.length; if (tam > limite) { mal(new Error('Archivo demasiado grande')); req.destroy(); } else partes.push(c); });
+    req.on('end', () => ok(Buffer.concat(partes).toString('utf8')));
+    req.on('error', mal);
+  });
 }
 function nombreSeguro(n) {
   return String(n || '').replace(/[\\/:*?"<>|]+/g, '_').replace(/^\.+/, '').slice(0, 120);
@@ -330,9 +373,9 @@ const servidor = http.createServer(async (req, res) => {
       return servirArchivo(req, res, path.join(PUBLICO, ruta === '/login' ? 'login.html' : ruta.slice(1)));
     }
     const rol = rolDe(req);
-    const esPagina = !ruta.startsWith('/api/') && ruta !== '/eventos' && !ruta.startsWith('/fondos/') && !/\.\w+$/.test(ruta);
+    const esPagina = !ruta.startsWith('/api/') && ruta !== '/eventos' && !ruta.startsWith('/fondos/') && !ruta.startsWith('/recursos/') && !/\.\w+$/.test(ruta);
     const necesitaControl = ruta === '/control' || ruta === '/api/respaldo' ||
-      (ruta.startsWith('/api/fondos') && req.method !== 'GET');
+      (/^\/api\/(fondos|recursos|cultos|biblias)/.test(ruta) && req.method !== 'GET');
     if (!rol || (necesitaControl && rol !== 'control')) {
       if (esPagina) {
         res.writeHead(302, { Location: '/login?volver=' + encodeURIComponent(ruta) + (necesitaControl ? '&control=1' : '') });
@@ -393,7 +436,8 @@ const servidor = http.createServer(async (req, res) => {
       const cambios = await leerCuerpo(req);
       // los hermanos solo pueden armar la lista del culto; la pantalla la maneja el control
       const permitidos = rol === 'control'
-        ? ['cancionId', 'seccion', 'fondo', 'negro', 'ocultarTexto', 'mostrarCantante', 'tamanoLetra', 'listaCulto']
+        ? ['cancionId', 'seccion', 'fondo', 'negro', 'ocultarTexto', 'mostrarCantante', 'tamanoLetra', 'listaCulto',
+           'modo', 'recurso', 'medio', 'audio', 'biblia', 'brillo', 'recursosHoy']
         : ['listaCulto'];
       if (Object.keys(cambios).some(k => !permitidos.includes(k))) return json(res, 403, { error: 'Solo el encargado de la pantalla puede hacer esto' });
       if ('listaCulto' in cambios) cambios.listaCulto = (Array.isArray(cambios.listaCulto) ? cambios.listaCulto : [])
@@ -403,6 +447,17 @@ const servidor = http.createServer(async (req, res) => {
       if (!Array.isArray(estado.listaCulto)) estado.listaCulto = [];
       estado.seccion = Math.max(0, parseInt(estado.seccion) || 0);
       estado.tamanoLetra = Math.min(200, Math.max(40, parseInt(estado.tamanoLetra) || 100));
+      if (!['cancion', 'recurso', 'biblia'].includes(estado.modo)) estado.modo = 'cancion';
+      estado.brillo = Math.min(100, Math.max(20, parseInt(estado.brillo) || 100));
+      if (!Array.isArray(estado.recursosHoy)) estado.recursosHoy = [];
+      estado.recursosHoy = estado.recursosHoy.filter(x => x && (x.t === 'b' || (x.t === 'r' && recursos.buscar(x.id)))).slice(0, 200);
+      const entero = (x, max) => Math.min(max, Math.max(0, parseInt(x) || 0));
+      if (estado.recurso) estado.recurso = recursos.buscar(String(estado.recurso.id)) ? { id: String(estado.recurso.id), p: entero(estado.recurso.p, 998) } : null;
+      if (estado.biblia) { const b = estado.biblia; estado.biblia = b.ver ? { ver: String(b.ver), ver2: String(b.ver2 || ''), l: entero(b.l, 200), c: entero(b.c, 200), v: entero(b.v, 200) } : null; }
+      if (estado.audio) estado.audio = { id: String(estado.audio.id), play: !!estado.audio.play, n: entero(estado.audio.n, 1e9) };
+      estado.medio = { play: !(estado.medio && estado.medio.play === false), n: entero(estado.medio && estado.medio.n, 1e9) };
+      if (estado.audio && !recursos.buscar(estado.audio.id)) estado.audio = null;
+
       guardarEstado();
       emitir('estado', estado);
       if (JSON.stringify(estado.listaCulto) !== antes.culto) nube.marcarCulto();
@@ -433,6 +488,77 @@ const servidor = http.createServer(async (req, res) => {
     if (ruta.startsWith('/fondos/')) {
       const arch = dentroDe(FONDOS, ruta.slice('/fondos/'.length));
       return arch ? servirArchivo(req, res, arch) : (res.writeHead(403), res.end());
+    }
+
+    // --- recursos del culto (fotos, videos, presentaciones, audios)
+    if (ruta === '/api/recursos' && req.method === 'GET') return json(res, 200, recursos.visibles());
+    if (ruta === '/api/recursos' && req.method === 'POST') {
+      const nombre = nombreSeguro(url.searchParams.get('nombre'));
+      try {
+        const r = await recursos.subir(req, {
+          nombre, permanente: url.searchParams.get('permanente') === '1',
+          cultos: (url.searchParams.get('cultos') || '').split(',').filter(Boolean)
+        });
+        return json(res, 200, r);
+      } catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    let m;
+    if ((m = /^\/api\/recursos\/([\w-]+)\/pagina\/(\d+)$/.exec(ruta)) && req.method === 'POST') {
+      await recursos.subirPagina(req, m[1], +m[2]); return json(res, 200, { ok: true });
+    }
+    if ((m = /^\/api\/recursos\/([\w-]+)\/listo$/.exec(ruta)) && req.method === 'POST') {
+      const { paginas } = await leerCuerpo(req, 2000);
+      const r = recursos.terminarPaginas(m[1], paginas);
+      return r ? json(res, 200, r) : json(res, 400, { error: 'No se pudo leer el PDF' });
+    }
+    if ((m = /^\/api\/recursos\/([\w-]+)\/a-fondo$/.exec(ruta)) && req.method === 'POST') {
+      const n = recursos.aFondo(m[1], FONDOS);
+      if (n) emitir('fondos', {});
+      return n ? json(res, 200, { nombre: n }) : json(res, 400, { error: 'Solo fotos y videos pueden ser fondo' });
+    }
+    if ((m = /^\/api\/recursos\/([\w-]+)$/.exec(ruta))) {
+      if (req.method === 'POST') { const r = recursos.cambiar(m[1], await leerCuerpo(req, 10000)); return r ? json(res, 200, r) : json(res, 404, { error: 'No existe' }); }
+      if (req.method === 'DELETE') { recursos.borrar(m[1]); return json(res, 200, { ok: true }); }
+    }
+    if (ruta.startsWith('/recursos/')) {
+      const arch = dentroDe(RECURSOS, ruta.slice('/recursos/'.length));
+      return arch ? servirArchivo(req, res, arch) : (res.writeHead(403), res.end());
+    }
+
+    // --- cultos (Dominical, Enseñanza, …)
+    if (ruta === '/api/cultos' && req.method === 'GET') return json(res, 200, cultos);
+    if (ruta === '/api/cultos' && req.method === 'POST') {
+      const { nombre } = await leerCuerpo(req, 2000);
+      const n = String(nombre || '').trim().slice(0, 40);
+      if (!n) return json(res, 400, { error: 'Escribe el nombre del culto' });
+      let id = normalizarId(n), i = 2;
+      while (cultos.some(c => c.id === id)) id = normalizarId(n) + '-' + i++;
+      cultos.push({ id, nombre: n }); guardarJSON(ARCH_CULTOS, cultos); emitir('cultos', {});
+      return json(res, 200, { id, nombre: n });
+    }
+    if ((m = /^\/api\/cultos\/([\w-]+)$/.exec(ruta)) && req.method === 'DELETE') {
+      cultos = cultos.filter(c => c.id !== m[1]); guardarJSON(ARCH_CULTOS, cultos);
+      recursos.quitarCulto(m[1]); emitir('cultos', {});
+      return json(res, 200, { ok: true });
+    }
+
+    // --- Biblias
+    if (ruta === '/api/biblias' && req.method === 'GET') return json(res, 200, biblias.lista());
+    if (ruta === '/api/biblias' && req.method === 'POST') {
+      try {
+        const texto = await leerTexto(req, 60e6);
+        const r = biblias.importar(nombreSeguro(url.searchParams.get('nombre')), texto);
+        emitir('biblias', {}); return json(res, 200, r);
+      } catch (e) { return json(res, 400, { error: 'No se pudo agregar la Biblia: ' + e.message }); }
+    }
+    if ((m = /^\/api\/biblias\/([\w-]+)$/.exec(ruta)) && req.method === 'DELETE') {
+      biblias.borrar(m[1]); emitir('biblias', {}); return json(res, 200, { ok: true });
+    }
+    if ((m = /^\/api\/biblias\/([\w-]+)\/(\d+)\/(\d+)$/.exec(ruta))) {
+      const c = biblias.capitulo(m[1], +m[2], +m[3]);
+      if (!c) return json(res, 404, { error: 'No existe' });
+      res.setHeader('Cache-Control', 'max-age=86400');
+      res.writeHead(200, { 'Content-Type': TIPOS['.json'] }); return res.end(JSON.stringify(c));
     }
 
     // --- información (direcciones para conectarse)
@@ -480,7 +606,8 @@ servidor.listen(PUERTO, '0.0.0.0', () => {
   for (const ip of ips) console.log(`     App alabanzas .... http://${ip}:${PUERTO}`);
   for (const ip of ips) console.log(`     Músicos .......... http://${ip}:${PUERTO}/musicos`);
   console.log(`\n   Canciones guardadas en: ${ARCH_CANCIONES}`);
-  console.log(`   Videos de fondo en:     ${FONDOS}\n`);
+  console.log(`   Videos de fondo en:     ${FONDOS}`);
+  console.log(`   Recursos del culto en:  ${RECURSOS}\n`);
   if (CLAVES_POR_DEFECTO) console.log('   ⚠ Se usan las claves de ejemplo (alabanzas / control). Puedes cambiarlas en config.js\n');
   if (nube.habilitada) {
     console.log('   ☁  Nube conectada (Firebase). Las alabanzas de los hermanos se guardan aqui solas.');

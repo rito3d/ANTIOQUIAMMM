@@ -1,0 +1,7 @@
+BIBLIAS INCLUIDAS (dominio público)
+  rv1909.json   Reina-Valera 1909 (español)
+  lsg1910.json  Louis Segond 1910 (francés)
+
+Para agregar otra Biblia (por ejemplo una que la iglesia tenga con licencia):
+en el Control → 📖 Biblia → botón ＋, y elige el archivo (.json o .xml Zefania).
+Se guarda en Documentos\Alabanzas MMM\datos\biblias
